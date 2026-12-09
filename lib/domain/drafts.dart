@@ -41,6 +41,7 @@ class NewItem {
     this.examples = const [],
     this.mistakes = const [],
     this.similarIds = const [],
+    this.collectionIds,
   });
 
   final ItemType type;
@@ -74,4 +75,8 @@ class NewItem {
 
   /// Hasonló szavak/kifejezések – a kapcsolat mindkét irányban létrejön.
   final List<int> similarIds;
+
+  /// Mely gyűjteményekben legyen benne. `null` → nem nyúlunk hozzá
+  /// (pl. a nyelvtani szabály űrlapján nincs ilyen mező).
+  final Set<int>? collectionIds;
 }

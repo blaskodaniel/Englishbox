@@ -73,12 +73,13 @@ class SessionDone extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (showXp && session.perfectBonus > 0) _PerfectBanner(bonus: session.perfectBonus),
                 Row(
                   spacing: 10,
                   children: [
                     if (showXp)
                       _Stat(
-                        value: '+${session.xp}',
+                        value: '+${session.xp + session.perfectBonus}',
                         label: 'XP',
                         color: AppColors.accent,
                         background: AppColors.accentBg,
@@ -97,6 +98,26 @@ class SessionDone extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (showXp && session.bestCombo >= 3)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: 6,
+                    children: [
+                      const Icon(
+                        Icons.local_fire_department_rounded,
+                        size: 18,
+                        color: AppColors.streak,
+                      ),
+                      Text(
+                        'Best combo: ${session.bestCombo} in a row',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.streak,
+                        ),
+                      ),
+                    ],
+                  ),
                 if (movedUp.isNotEmpty)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -147,6 +168,70 @@ class SessionDone extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// „PERFECT SESSION · +20 XP” – csillogó szalag, ha egyet sem felejtettél el.
+/// Belépéskor felnagyul (TweenAnimationBuilder = egyszeri CSS animáció).
+class _PerfectBanner extends StatelessWidget {
+  const _PerfectBanner({required this.bonus});
+
+  final int bonus;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.elasticOut,
+      builder: (_, t, child) => Transform.scale(scale: 0.6 + 0.4 * t, child: child),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [AppColors.accent, AppColors.streak],
+          ),
+          boxShadow: [BoxShadow(color: AppColors.streak.withValues(alpha: 0.35), blurRadius: 18)],
+        ),
+        child: Row(
+          spacing: 12,
+          children: [
+            const Icon(Icons.auto_awesome_rounded, size: 28, color: AppColors.onAccent),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'PERFECT SESSION',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.5,
+                      color: AppColors.onAccent,
+                    ),
+                  ),
+                  Text(
+                    'Not a single item forgotten',
+                    style: TextStyle(fontSize: 12, color: AppColors.onAccent),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              '+$bonus XP',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.onAccent,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

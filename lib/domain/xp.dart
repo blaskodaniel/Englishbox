@@ -17,6 +17,19 @@ abstract final class XpRules {
     ReviewGrade.forgot => 0,
   };
 
+  /// Combo-szorzó: hányadik jó válasz jön egymás után a körben.
+  /// 1–2. jó: ×1, 3–4.: ×1.5, 5.-től: ×2. Egy „Forgot” lenullázza.
+  static double comboMultiplier(int combo) => combo >= 5
+      ? 2
+      : combo >= 3
+      ? 1.5
+      : 1;
+
+  /// Hibátlan kör bónusza – legalább [perfectSessionMinItems] elemnél,
+  /// hogy egy 1 kártyás körrel ne lehessen „farmolni”.
+  static const perfectSessionBonus = 20;
+  static const perfectSessionMinItems = 5;
+
   /// Alap XP egy új elemért, a példák nélkül.
   static int baseForNewItem(ItemType type) => switch (type) {
     ItemType.word => 5,

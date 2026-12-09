@@ -7,16 +7,18 @@ import '../../domain/enums.dart';
 /// Melyik feladattal indul a kör: vegyes, vagy csak egy feladattípus.
 enum ReviewMode { mix, cards, build, translate }
 
-/// A Review fül „Focus” szűrője (szint, címke).
+/// A Review fül „Focus” szűrője (szint, címke, gyűjtemény).
 class ReviewFocusNotifier extends Notifier<ReviewFocus> {
   @override
   ReviewFocus build() => const ReviewFocus();
 
-  void setLevel(CefrLevel? level) =>
-      state = ReviewFocus(level: level, tagId: state.tagId, tagName: state.tagName);
+  void setLevel(CefrLevel? level) => state = state.copyWith(level: () => level);
 
   void setTag(int? id, String? name) =>
-      state = ReviewFocus(level: state.level, tagId: id, tagName: id == null ? null : name);
+      state = state.copyWith(tag: () => id == null ? null : (id: id, name: name ?? ''));
+
+  void setCollection(int? id, String? name) =>
+      state = state.copyWith(collection: () => id == null ? null : (id: id, name: name ?? ''));
 
   void clear() => state = const ReviewFocus();
 }

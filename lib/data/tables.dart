@@ -168,6 +168,12 @@ class AppSettings extends Table {
 
   /// Mely típusok jönnek szókártyaként, vesszővel elválasztva („word,phrase,rule”).
   TextColumn get cardTypes => text().withDefault(const Constant('word,phrase,rule'))();
+
+  /// A „Word cards” kör iránya (EN → HU, HU → EN vagy vegyes).
+  TextColumn get cardsDirection => textEnum<ReviewDirection>().withDefault(const Constant('mix'))();
+
+  /// A „Build the sentence” kör iránya.
+  TextColumn get buildDirection => textEnum<ReviewDirection>().withDefault(const Constant('mix'))();
   BoolColumn get gameMode => boolean().withDefault(const Constant(true))();
   BoolColumn get streakFreeze => boolean().withDefault(const Constant(true))();
   BoolColumn get reminderEnabled => boolean().withDefault(const Constant(true))();

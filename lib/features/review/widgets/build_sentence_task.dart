@@ -8,12 +8,14 @@ import '../review_session.dart';
 import 'session_parts.dart';
 
 /// Mondatépítés szócsempékből. Helyes → „Spot on!”, hibás → „Not quite”
-/// (Try again / Continue). Ha újrapróbálás után sikerül, az „Hard”-nak számít.
+/// (Try again / Continue). Ha újrapróbálás után sikerül, az „Hard”-nak számít,
+/// de XP nem jár érte (csak az elsőre hibátlan válasz számít).
 class BuildSentenceTask extends StatefulWidget {
   const BuildSentenceTask({
     super.key,
     required this.card,
     required this.onGrade,
+    required this.onMistake,
     required this.onNext,
     required this.onUseKeyboard,
     this.showXp = true,
@@ -25,7 +27,11 @@ class BuildSentenceTask extends StatefulWidget {
   final ReviewCard card;
 
   /// Értékel és visszaadja az eredményt (XP, tudásszint-változás) a panelhez.
-  final AnswerOutcome Function(ReviewGrade grade) onGrade;
+  /// `firstTry: false` → volt már hibás próbálkozás, nem jár XP.
+  final AnswerOutcome Function(ReviewGrade grade, {bool firstTry}) onGrade;
+
+  /// Hibás „Check”: a combo azonnal lenullázódik.
+  final VoidCallback onMistake;
   final VoidCallback onNext;
   final VoidCallback onUseKeyboard;
 
@@ -57,12 +63,16 @@ class _BuildSentenceTaskState extends State<BuildSentenceTask> {
   void _check() {
     final built = _placed.map((i) => _tiles[i]).join(' ');
     if (sameSentence(built, widget.card.answer)) {
-      final outcome = widget.onGrade(_retried ? ReviewGrade.hard : ReviewGrade.good);
+      final outcome = widget.onGrade(
+        _retried ? ReviewGrade.hard : ReviewGrade.good,
+        firstTry: !_retried,
+      );
       setState(() {
         _outcome = outcome;
         _phase = _Phase.correct;
       });
     } else {
+      widget.onMistake();
       setState(() => _phase = _Phase.wrong);
     }
   }
@@ -278,7 +288,9 @@ class FeedbackPanel extends StatelessWidget {
         children: [
           const Icon(Icons.check_rounded, size: 26, color: AppColors.accent),
           Text(
-            showXp && o.xp > 0 ? '$title +${o.xp} XP' : title,
+            showXp && o.xp > 0
+                ? '$title +${o.xp} XP${o.multiplier > 1 ? ' (${multiplierLabel(o.multiplier)})' : ''}'
+                : title,
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,

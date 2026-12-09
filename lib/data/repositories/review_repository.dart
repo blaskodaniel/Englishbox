@@ -4,7 +4,8 @@ import '../../domain/enums.dart';
 import '../../domain/srs.dart';
 import '../db.dart';
 
-/// A Review fül „Focus” szűrője: csak egy szint és/vagy egy címke elemei.
+/// A Review fül „Focus” szűrője: csak egy szint, egy címke és/vagy egy
+/// gyűjtemény elemei (a feltételek egyszerre érvényesek, mint egy ÉS).
 /// Az [excludedTypes] és a [sentenceCards] a beállításokból jön: a kizárt
 /// típusok nem jönnek elő (pl. a nyelvtan kikapcsolva), a [sentenceCards]
 /// pedig azt mondja meg, hogy a mondatok szókártyaként is előjöjjenek-e.
@@ -13,6 +14,8 @@ class ReviewFocus {
     this.level,
     this.tagId,
     this.tagName,
+    this.collectionId,
+    this.collectionName,
     this.excludedTypes = const {},
     this.sentenceCards = false,
   });
@@ -20,21 +23,39 @@ class ReviewFocus {
   final CefrLevel? level;
   final int? tagId;
   final String? tagName;
+  final int? collectionId;
+  final String? collectionName;
   final Set<ItemType> excludedTypes;
   final bool sentenceCards;
 
-  bool get isEmpty => level == null && tagId == null;
+  bool get isEmpty => level == null && tagId == null && collectionId == null;
+
+  /// Másolat módosított mezőkkel. A `() => null` forma azért kell, hogy egy
+  /// mezőt *törölni* is lehessen (sima `null` = „hagyd, ahogy van”).
+  ReviewFocus copyWith({
+    CefrLevel? Function()? level,
+    ({int id, String name})? Function()? tag,
+    ({int id, String name})? Function()? collection,
+    Set<ItemType>? excludedTypes,
+    bool? sentenceCards,
+  }) {
+    final newTag = tag == null ? null : tag();
+    final newCollection = collection == null ? null : collection();
+    return ReviewFocus(
+      level: level == null ? this.level : level(),
+      tagId: tag == null ? tagId : newTag?.id,
+      tagName: tag == null ? tagName : newTag?.name,
+      collectionId: collection == null ? collectionId : newCollection?.id,
+      collectionName: collection == null ? collectionName : newCollection?.name,
+      excludedTypes: excludedTypes ?? this.excludedTypes,
+      sentenceCards: sentenceCards ?? this.sentenceCards,
+    );
+  }
 
   ReviewFocus withCardSettings({
     required Set<ItemType> excludedTypes,
     required bool sentenceCards,
-  }) => ReviewFocus(
-    level: level,
-    tagId: tagId,
-    tagName: tagName,
-    excludedTypes: excludedTypes,
-    sentenceCards: sentenceCards,
-  );
+  }) => copyWith(excludedTypes: excludedTypes, sentenceCards: sentenceCards);
 }
 
 /// Egy esedékes elem az ütemezésével.
@@ -94,7 +115,12 @@ class ReviewRepository {
   Stream<DueSummary> watchDue(ReviewFocus focus) async* {
     yield await loadDue(focus);
     final changes = _db.tableUpdates(
-      TableUpdateQuery.onAllTables([_db.items, _db.reviewStates, _db.itemTags]),
+      TableUpdateQuery.onAllTables([
+        _db.items,
+        _db.reviewStates,
+        _db.itemTags,
+        _db.collectionItems,
+      ]),
     );
     await for (final _ in changes) {
       yield await loadDue(focus);
@@ -139,6 +165,15 @@ class ReviewRepository {
           _db.itemTags.itemId.equalsExp(_db.items.id) & _db.itemTags.tagId.equals(focus.tagId!),
         );
       query.where(existsQuery(tagged));
+    }
+    if (focus.collectionId != null) {
+      final inCollection = _db.selectOnly(_db.collectionItems)
+        ..addColumns([_db.collectionItems.itemId])
+        ..where(
+          _db.collectionItems.itemId.equalsExp(_db.items.id) &
+              _db.collectionItems.collectionId.equals(focus.collectionId!),
+        );
+      query.where(existsQuery(inCollection));
     }
     return query;
   }

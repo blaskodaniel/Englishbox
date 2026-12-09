@@ -61,7 +61,15 @@ class AnswerOutcome {
     required this.xp,
     required this.before,
     required this.after,
+    this.combo = 0,
+    this.multiplier = 1,
   });
+
+  /// Hány jó válasz jött egymás után (ezzel együtt); „Forgot” után 0.
+  final int combo;
+
+  /// Az XP-re alkalmazott combo-szorzó (1, 1.5 vagy 2).
+  final double multiplier;
 
   final ReviewGrade grade;
 
@@ -99,6 +107,13 @@ class ReviewSession {
   int _index = 0;
   int xp = 0;
 
+  /// Egymás utáni jó válaszok száma, és a kör legjobbja.
+  int combo = 0;
+  int bestCombo = 0;
+
+  /// A hibátlan kör bónusza, ha már jóváírtuk (különben 0).
+  int perfectBonus = 0;
+
   ReviewCard? get current => _index < _queue.length ? _queue[_index] : null;
   bool get isDone => current == null;
   int get position => _index;
@@ -107,10 +122,26 @@ class ReviewSession {
 
   /// Értékeli az aktuális kártyát. A léptetés külön ([advance]), hogy a
   /// visszajelző panel közben még az aktuális kártyát mutathassa.
-  AnswerOutcome answer(ReviewGrade grade, DateTime now) {
+  ///
+  /// [firstTry] `false`, ha a válasz előtt már volt hibás próbálkozás
+  /// (mondatépítésnél „Try again” után): ilyenkor nem jár XP, és a combo sem nő –
+  /// mint a Duolingóban, csak az elsőre hibátlan válasz számít.
+  AnswerOutcome answer(ReviewGrade grade, DateTime now, {bool firstTry = true}) {
     final card = current!;
     final next = Srs.schedule(card.srs, grade, now);
-    final gained = card.isRetry ? 0 : XpRules.forReview(grade);
+
+    // Combo: minden elsőre jó (vagy „Hard”) válasz növeli; a „Forgot” és a
+    // korábbi hiba után sikerült válasz lenullázza.
+    if (grade == ReviewGrade.forgot || !firstTry) {
+      combo = 0;
+    } else {
+      combo++;
+      bestCombo = math.max(bestCombo, combo);
+    }
+    final multiplier = XpRules.comboMultiplier(combo);
+    final gained = card.isRetry || !firstTry
+        ? 0
+        : (XpRules.forReview(grade) * multiplier).round();
     xp += gained;
 
     final result = _results.putIfAbsent(
@@ -130,8 +161,14 @@ class ReviewSession {
       xp: gained,
       before: card.srs.mastery,
       after: next.mastery,
+      combo: combo,
+      multiplier: multiplier,
     );
   }
+
+  /// Hibás próbálkozás (pl. rossz mondat a „Check” után): a combo azonnal
+  /// lenullázódik, még mielőtt a kártyát értékelnénk.
+  void registerMistake() => combo = 0;
 
   void advance() {
     if (_index < _queue.length) _index++;
@@ -152,6 +189,17 @@ class ReviewSession {
   List<ItemResult> get movedUp => _results.values.where((r) => r.movedUp).toList();
 
   int get forgottenCount => _results.values.where((r) => r.forgotten).length;
+
+  /// Hibátlan kör: elég elem, és egyiket sem felejtetted el.
+  bool get isPerfect => reviewedCount >= XpRules.perfectSessionMinItems && forgottenCount == 0;
+
+  /// A bónusz egyszeri jóváírása: visszaadja az összeget (0, ha nem jár,
+  /// vagy már megkaptad).
+  int claimPerfectBonus() {
+    if (!isDone || !isPerfect || perfectBonus > 0) return 0;
+    perfectBonus = XpRules.perfectSessionBonus;
+    return perfectBonus;
+  }
 
   Duration get elapsed => DateTime.now().difference(startedAt);
 }
@@ -182,19 +230,35 @@ List<ReviewCard> buildCards(
   required Map<int, Item> examples,
   required List<String> englishPool,
   required List<String> hungarianPool,
+  ReviewDirection cardsDirection = ReviewDirection.mix,
+  ReviewDirection buildDirection = ReviewDirection.mix,
   math.Random? random,
 }) {
   final rnd = random ?? math.Random();
+
+  /// HU → EN legyen-e a kártya. Vegyesnél [mixChance] eséllyel.
+  bool toEnglishFor(ReviewDirection direction, double mixChance) => switch (direction) {
+    ReviewDirection.toEnglish => true,
+    ReviewDirection.toHungarian => false,
+    ReviewDirection.mix => rnd.nextDouble() < mixChance,
+  };
+
+  // Az irányválasztás csak a saját körére érvényes; a Quick mix vegyes marad.
+  final wordCardDirection = mode == ReviewMode.cards ? cardsDirection : ReviewDirection.mix;
+  final sentenceDirection = mode == ReviewMode.build ? buildDirection : ReviewDirection.mix;
   List<String> words(List<String> sentences) => [for (final s in sentences) ...tokenize(s)];
   final enWords = words(englishPool);
   final huWords = words(hungarianPool);
 
   ReviewCard sentenceCard(DueEntry e, ReviewTask task) {
     if (task == ReviewTask.freeTranslation) {
-      return ReviewCard(item: e.item, task: task, srs: e.srs, toEnglish: true);
+      // Alapból magyarról angolra; a „Build” körben a túl rövid/hosszú mondat
+      // is ide esik – ott a választott irány érvényes.
+      final toEnglish = toEnglishFor(sentenceDirection, 1);
+      return ReviewCard(item: e.item, task: task, srs: e.srs, toEnglish: toEnglish);
     }
-    // Mondatépítés: többnyire magyarról angolra, néha fordítva.
-    final toEnglish = rnd.nextDouble() < 0.7;
+    // Mondatépítés: vegyesen többnyire magyarról angolra, néha fordítva.
+    final toEnglish = toEnglishFor(sentenceDirection, 0.7);
     final target = toEnglish ? e.item.english : e.item.hungarian;
     return ReviewCard(
       item: e.item,
@@ -233,12 +297,13 @@ List<ReviewCard> buildCards(
           item: e.item,
           task: ReviewTask.wordCard,
           srs: e.srs,
-          // Szavak/kifejezések/mondatok néha fordítva: magyarból kell
-          // felidézni az angolt.
+          // Szavak/kifejezések/mondatok vegyesen néha fordítva: magyarból
+          // kell felidézni az angolt. Magyar jelentés nélkül (és a nyelvtannál)
+          // csak angolról lehet kérdezni.
           toEnglish:
               e.item.hungarian.trim().isNotEmpty &&
               e.item.type != ItemType.rule &&
-              rnd.nextDouble() < 0.3,
+              toEnglishFor(wordCardDirection, 0.3),
           example: examples[e.item.id],
         ),
   ];

@@ -6,6 +6,7 @@ import '../features/add/add_item_screen.dart';
 import '../features/collections/collections_screen.dart';
 import '../features/item_detail/item_detail_screen.dart';
 import '../features/library/library_screen.dart';
+import '../features/progress/levels_screen.dart';
 import '../features/progress/progress_screen.dart';
 import '../features/review/review_providers.dart';
 import '../features/review/review_screen.dart';
@@ -14,7 +15,10 @@ import '../features/settings/settings_screen.dart';
 import '../features/today/today_screen.dart';
 import '../widgets/app_shell.dart';
 
-final _rootNavigatorKey = GlobalKey<NavigatorState>();
+/// A legfelső navigátor – innen nyílnak az app szintű ablakok (pl. a
+/// szintlépés-ünneplés), bármelyik képernyő is van épp elöl.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+final _rootNavigatorKey = rootNavigatorKey;
 
 final appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
@@ -87,6 +91,8 @@ final appRouter = GoRouter(
       },
     ),
     GoRoute(path: '/settings', builder: (context, state) => const SettingsScreen()),
+    // Mind az 50 cím – a szintkártyára koppintva.
+    GoRoute(path: '/levels', builder: (context, state) => const LevelsScreen()),
     GoRoute(path: '/tags', builder: (context, state) => const CollectionsScreen()),
   ],
 );

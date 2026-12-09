@@ -3775,6 +3775,26 @@ class $AppSettingsTable extends AppSettings with TableInfo<$AppSettingsTable, Se
     requiredDuringInsert: false,
     defaultValue: const Constant('word,phrase,rule'),
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<ReviewDirection, String> cardsDirection =
+      GeneratedColumn<String>(
+        'cards_direction',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('mix'),
+      ).withConverter<ReviewDirection>($AppSettingsTable.$convertercardsDirection);
+  @override
+  late final GeneratedColumnWithTypeConverter<ReviewDirection, String> buildDirection =
+      GeneratedColumn<String>(
+        'build_direction',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('mix'),
+      ).withConverter<ReviewDirection>($AppSettingsTable.$converterbuildDirection);
   static const VerificationMeta _gameModeMeta = const VerificationMeta('gameMode');
   @override
   late final GeneratedColumn<bool> gameMode = GeneratedColumn<bool>(
@@ -3856,6 +3876,8 @@ class $AppSettingsTable extends AppSettings with TableInfo<$AppSettingsTable, Se
     sessionLength,
     answerMode,
     cardTypes,
+    cardsDirection,
+    buildDirection,
     gameMode,
     streakFreeze,
     reminderEnabled,
@@ -3974,6 +3996,18 @@ class $AppSettingsTable extends AppSettings with TableInfo<$AppSettingsTable, Se
         DriftSqlType.string,
         data['${effectivePrefix}card_types'],
       )!,
+      cardsDirection: $AppSettingsTable.$convertercardsDirection.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}cards_direction'],
+        )!,
+      ),
+      buildDirection: $AppSettingsTable.$converterbuildDirection.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}build_direction'],
+        )!,
+      ),
       gameMode: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}game_mode'],
@@ -4017,6 +4051,10 @@ class $AppSettingsTable extends AppSettings with TableInfo<$AppSettingsTable, Se
       const EnumNameConverter<CefrLevel>(CefrLevel.values);
   static JsonTypeConverter2<AnswerMode, String, String> $converteranswerMode =
       const EnumNameConverter<AnswerMode>(AnswerMode.values);
+  static JsonTypeConverter2<ReviewDirection, String, String> $convertercardsDirection =
+      const EnumNameConverter<ReviewDirection>(ReviewDirection.values);
+  static JsonTypeConverter2<ReviewDirection, String, String> $converterbuildDirection =
+      const EnumNameConverter<ReviewDirection>(ReviewDirection.values);
   static JsonTypeConverter2<Accent, String, String> $converteraccent =
       const EnumNameConverter<Accent>(Accent.values);
   static JsonTypeConverter2<SpeechSpeed, String, String> $converterspeechSpeed =
@@ -4038,6 +4076,12 @@ class Settings extends DataClass implements Insertable<Settings> {
 
   /// Mely típusok jönnek szókártyaként, vesszővel elválasztva („word,phrase,rule”).
   final String cardTypes;
+
+  /// A „Word cards” kör iránya (EN → HU, HU → EN vagy vegyes).
+  final ReviewDirection cardsDirection;
+
+  /// A „Build the sentence” kör iránya.
+  final ReviewDirection buildDirection;
   final bool gameMode;
   final bool streakFreeze;
   final bool reminderEnabled;
@@ -4056,6 +4100,8 @@ class Settings extends DataClass implements Insertable<Settings> {
     required this.sessionLength,
     required this.answerMode,
     required this.cardTypes,
+    required this.cardsDirection,
+    required this.buildDirection,
     required this.gameMode,
     required this.streakFreeze,
     required this.reminderEnabled,
@@ -4083,6 +4129,16 @@ class Settings extends DataClass implements Insertable<Settings> {
       );
     }
     map['card_types'] = Variable<String>(cardTypes);
+    {
+      map['cards_direction'] = Variable<String>(
+        $AppSettingsTable.$convertercardsDirection.toSql(cardsDirection),
+      );
+    }
+    {
+      map['build_direction'] = Variable<String>(
+        $AppSettingsTable.$converterbuildDirection.toSql(buildDirection),
+      );
+    }
     map['game_mode'] = Variable<bool>(gameMode);
     map['streak_freeze'] = Variable<bool>(streakFreeze);
     map['reminder_enabled'] = Variable<bool>(reminderEnabled);
@@ -4111,6 +4167,8 @@ class Settings extends DataClass implements Insertable<Settings> {
       sessionLength: Value(sessionLength),
       answerMode: Value(answerMode),
       cardTypes: Value(cardTypes),
+      cardsDirection: Value(cardsDirection),
+      buildDirection: Value(buildDirection),
       gameMode: Value(gameMode),
       streakFreeze: Value(streakFreeze),
       reminderEnabled: Value(reminderEnabled),
@@ -4140,6 +4198,12 @@ class Settings extends DataClass implements Insertable<Settings> {
         serializer.fromJson<String>(json['answerMode']),
       ),
       cardTypes: serializer.fromJson<String>(json['cardTypes']),
+      cardsDirection: $AppSettingsTable.$convertercardsDirection.fromJson(
+        serializer.fromJson<String>(json['cardsDirection']),
+      ),
+      buildDirection: $AppSettingsTable.$converterbuildDirection.fromJson(
+        serializer.fromJson<String>(json['buildDirection']),
+      ),
       gameMode: serializer.fromJson<bool>(json['gameMode']),
       streakFreeze: serializer.fromJson<bool>(json['streakFreeze']),
       reminderEnabled: serializer.fromJson<bool>(json['reminderEnabled']),
@@ -4169,6 +4233,12 @@ class Settings extends DataClass implements Insertable<Settings> {
         $AppSettingsTable.$converteranswerMode.toJson(answerMode),
       ),
       'cardTypes': serializer.toJson<String>(cardTypes),
+      'cardsDirection': serializer.toJson<String>(
+        $AppSettingsTable.$convertercardsDirection.toJson(cardsDirection),
+      ),
+      'buildDirection': serializer.toJson<String>(
+        $AppSettingsTable.$converterbuildDirection.toJson(buildDirection),
+      ),
       'gameMode': serializer.toJson<bool>(gameMode),
       'streakFreeze': serializer.toJson<bool>(streakFreeze),
       'reminderEnabled': serializer.toJson<bool>(reminderEnabled),
@@ -4190,6 +4260,8 @@ class Settings extends DataClass implements Insertable<Settings> {
     int? sessionLength,
     AnswerMode? answerMode,
     String? cardTypes,
+    ReviewDirection? cardsDirection,
+    ReviewDirection? buildDirection,
     bool? gameMode,
     bool? streakFreeze,
     bool? reminderEnabled,
@@ -4206,6 +4278,8 @@ class Settings extends DataClass implements Insertable<Settings> {
     sessionLength: sessionLength ?? this.sessionLength,
     answerMode: answerMode ?? this.answerMode,
     cardTypes: cardTypes ?? this.cardTypes,
+    cardsDirection: cardsDirection ?? this.cardsDirection,
+    buildDirection: buildDirection ?? this.buildDirection,
     gameMode: gameMode ?? this.gameMode,
     streakFreeze: streakFreeze ?? this.streakFreeze,
     reminderEnabled: reminderEnabled ?? this.reminderEnabled,
@@ -4224,6 +4298,8 @@ class Settings extends DataClass implements Insertable<Settings> {
       sessionLength: data.sessionLength.present ? data.sessionLength.value : this.sessionLength,
       answerMode: data.answerMode.present ? data.answerMode.value : this.answerMode,
       cardTypes: data.cardTypes.present ? data.cardTypes.value : this.cardTypes,
+      cardsDirection: data.cardsDirection.present ? data.cardsDirection.value : this.cardsDirection,
+      buildDirection: data.buildDirection.present ? data.buildDirection.value : this.buildDirection,
       gameMode: data.gameMode.present ? data.gameMode.value : this.gameMode,
       streakFreeze: data.streakFreeze.present ? data.streakFreeze.value : this.streakFreeze,
       reminderEnabled: data.reminderEnabled.present
@@ -4249,6 +4325,8 @@ class Settings extends DataClass implements Insertable<Settings> {
           ..write('sessionLength: $sessionLength, ')
           ..write('answerMode: $answerMode, ')
           ..write('cardTypes: $cardTypes, ')
+          ..write('cardsDirection: $cardsDirection, ')
+          ..write('buildDirection: $buildDirection, ')
           ..write('gameMode: $gameMode, ')
           ..write('streakFreeze: $streakFreeze, ')
           ..write('reminderEnabled: $reminderEnabled, ')
@@ -4270,6 +4348,8 @@ class Settings extends DataClass implements Insertable<Settings> {
     sessionLength,
     answerMode,
     cardTypes,
+    cardsDirection,
+    buildDirection,
     gameMode,
     streakFreeze,
     reminderEnabled,
@@ -4290,6 +4370,8 @@ class Settings extends DataClass implements Insertable<Settings> {
           other.sessionLength == this.sessionLength &&
           other.answerMode == this.answerMode &&
           other.cardTypes == this.cardTypes &&
+          other.cardsDirection == this.cardsDirection &&
+          other.buildDirection == this.buildDirection &&
           other.gameMode == this.gameMode &&
           other.streakFreeze == this.streakFreeze &&
           other.reminderEnabled == this.reminderEnabled &&
@@ -4308,6 +4390,8 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
   final Value<int> sessionLength;
   final Value<AnswerMode> answerMode;
   final Value<String> cardTypes;
+  final Value<ReviewDirection> cardsDirection;
+  final Value<ReviewDirection> buildDirection;
   final Value<bool> gameMode;
   final Value<bool> streakFreeze;
   final Value<bool> reminderEnabled;
@@ -4324,6 +4408,8 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
     this.sessionLength = const Value.absent(),
     this.answerMode = const Value.absent(),
     this.cardTypes = const Value.absent(),
+    this.cardsDirection = const Value.absent(),
+    this.buildDirection = const Value.absent(),
     this.gameMode = const Value.absent(),
     this.streakFreeze = const Value.absent(),
     this.reminderEnabled = const Value.absent(),
@@ -4341,6 +4427,8 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
     this.sessionLength = const Value.absent(),
     this.answerMode = const Value.absent(),
     this.cardTypes = const Value.absent(),
+    this.cardsDirection = const Value.absent(),
+    this.buildDirection = const Value.absent(),
     this.gameMode = const Value.absent(),
     this.streakFreeze = const Value.absent(),
     this.reminderEnabled = const Value.absent(),
@@ -4358,6 +4446,8 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
     Expression<int>? sessionLength,
     Expression<String>? answerMode,
     Expression<String>? cardTypes,
+    Expression<String>? cardsDirection,
+    Expression<String>? buildDirection,
     Expression<bool>? gameMode,
     Expression<bool>? streakFreeze,
     Expression<bool>? reminderEnabled,
@@ -4375,6 +4465,8 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
       if (sessionLength != null) 'session_length': sessionLength,
       if (answerMode != null) 'answer_mode': answerMode,
       if (cardTypes != null) 'card_types': cardTypes,
+      if (cardsDirection != null) 'cards_direction': cardsDirection,
+      if (buildDirection != null) 'build_direction': buildDirection,
       if (gameMode != null) 'game_mode': gameMode,
       if (streakFreeze != null) 'streak_freeze': streakFreeze,
       if (reminderEnabled != null) 'reminder_enabled': reminderEnabled,
@@ -4394,6 +4486,8 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
     Value<int>? sessionLength,
     Value<AnswerMode>? answerMode,
     Value<String>? cardTypes,
+    Value<ReviewDirection>? cardsDirection,
+    Value<ReviewDirection>? buildDirection,
     Value<bool>? gameMode,
     Value<bool>? streakFreeze,
     Value<bool>? reminderEnabled,
@@ -4411,6 +4505,8 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
       sessionLength: sessionLength ?? this.sessionLength,
       answerMode: answerMode ?? this.answerMode,
       cardTypes: cardTypes ?? this.cardTypes,
+      cardsDirection: cardsDirection ?? this.cardsDirection,
+      buildDirection: buildDirection ?? this.buildDirection,
       gameMode: gameMode ?? this.gameMode,
       streakFreeze: streakFreeze ?? this.streakFreeze,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
@@ -4454,6 +4550,16 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
     if (cardTypes.present) {
       map['card_types'] = Variable<String>(cardTypes.value);
     }
+    if (cardsDirection.present) {
+      map['cards_direction'] = Variable<String>(
+        $AppSettingsTable.$convertercardsDirection.toSql(cardsDirection.value),
+      );
+    }
+    if (buildDirection.present) {
+      map['build_direction'] = Variable<String>(
+        $AppSettingsTable.$converterbuildDirection.toSql(buildDirection.value),
+      );
+    }
     if (gameMode.present) {
       map['game_mode'] = Variable<bool>(gameMode.value);
     }
@@ -4491,6 +4597,8 @@ class AppSettingsCompanion extends UpdateCompanion<Settings> {
           ..write('sessionLength: $sessionLength, ')
           ..write('answerMode: $answerMode, ')
           ..write('cardTypes: $cardTypes, ')
+          ..write('cardsDirection: $cardsDirection, ')
+          ..write('buildDirection: $buildDirection, ')
           ..write('gameMode: $gameMode, ')
           ..write('streakFreeze: $streakFreeze, ')
           ..write('reminderEnabled: $reminderEnabled, ')
@@ -8136,6 +8244,8 @@ typedef $$AppSettingsTableCreateCompanionBuilder = AppSettingsCompanion Function
   Value<int> sessionLength,
   Value<AnswerMode> answerMode,
   Value<String> cardTypes,
+  Value<ReviewDirection> cardsDirection,
+  Value<ReviewDirection> buildDirection,
   Value<bool> gameMode,
   Value<bool> streakFreeze,
   Value<bool> reminderEnabled,
@@ -8153,6 +8263,8 @@ typedef $$AppSettingsTableUpdateCompanionBuilder = AppSettingsCompanion Function
   Value<int> sessionLength,
   Value<AnswerMode> answerMode,
   Value<String> cardTypes,
+  Value<ReviewDirection> cardsDirection,
+  Value<ReviewDirection> buildDirection,
   Value<bool> gameMode,
   Value<bool> streakFreeze,
   Value<bool> reminderEnabled,
@@ -8200,6 +8312,18 @@ class $$AppSettingsTableFilterComposer extends Composer<_$AppDatabase, $AppSetti
 
   ColumnFilters<String> get cardTypes =>
       $composableBuilder(column: $table.cardTypes, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<ReviewDirection, ReviewDirection, String> get cardsDirection =>
+      $composableBuilder(
+        column: $table.cardsDirection,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<ReviewDirection, ReviewDirection, String> get buildDirection =>
+      $composableBuilder(
+        column: $table.buildDirection,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
   ColumnFilters<bool> get gameMode =>
       $composableBuilder(column: $table.gameMode, builder: (column) => ColumnFilters(column));
@@ -8266,6 +8390,16 @@ class $$AppSettingsTableOrderingComposer extends Composer<_$AppDatabase, $AppSet
   ColumnOrderings<String> get cardTypes =>
       $composableBuilder(column: $table.cardTypes, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get cardsDirection => $composableBuilder(
+    column: $table.cardsDirection,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get buildDirection => $composableBuilder(
+    column: $table.buildDirection,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get gameMode =>
       $composableBuilder(column: $table.gameMode, builder: (column) => ColumnOrderings(column));
 
@@ -8323,6 +8457,12 @@ class $$AppSettingsTableAnnotationComposer extends Composer<_$AppDatabase, $AppS
   GeneratedColumn<String> get cardTypes =>
       $composableBuilder(column: $table.cardTypes, builder: (column) => column);
 
+  GeneratedColumnWithTypeConverter<ReviewDirection, String> get cardsDirection =>
+      $composableBuilder(column: $table.cardsDirection, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<ReviewDirection, String> get buildDirection =>
+      $composableBuilder(column: $table.buildDirection, builder: (column) => column);
+
   GeneratedColumn<bool> get gameMode =>
       $composableBuilder(column: $table.gameMode, builder: (column) => column);
 
@@ -8379,6 +8519,8 @@ class $$AppSettingsTableTableManager
                 Value<int> sessionLength = const Value.absent(),
                 Value<AnswerMode> answerMode = const Value.absent(),
                 Value<String> cardTypes = const Value.absent(),
+                Value<ReviewDirection> cardsDirection = const Value.absent(),
+                Value<ReviewDirection> buildDirection = const Value.absent(),
                 Value<bool> gameMode = const Value.absent(),
                 Value<bool> streakFreeze = const Value.absent(),
                 Value<bool> reminderEnabled = const Value.absent(),
@@ -8395,6 +8537,8 @@ class $$AppSettingsTableTableManager
                 sessionLength: sessionLength,
                 answerMode: answerMode,
                 cardTypes: cardTypes,
+                cardsDirection: cardsDirection,
+                buildDirection: buildDirection,
                 gameMode: gameMode,
                 streakFreeze: streakFreeze,
                 reminderEnabled: reminderEnabled,
@@ -8413,6 +8557,8 @@ class $$AppSettingsTableTableManager
                 Value<int> sessionLength = const Value.absent(),
                 Value<AnswerMode> answerMode = const Value.absent(),
                 Value<String> cardTypes = const Value.absent(),
+                Value<ReviewDirection> cardsDirection = const Value.absent(),
+                Value<ReviewDirection> buildDirection = const Value.absent(),
                 Value<bool> gameMode = const Value.absent(),
                 Value<bool> streakFreeze = const Value.absent(),
                 Value<bool> reminderEnabled = const Value.absent(),
@@ -8429,6 +8575,8 @@ class $$AppSettingsTableTableManager
                 sessionLength: sessionLength,
                 answerMode: answerMode,
                 cardTypes: cardTypes,
+                cardsDirection: cardsDirection,
+                buildDirection: buildDirection,
                 gameMode: gameMode,
                 streakFreeze: streakFreeze,
                 reminderEnabled: reminderEnabled,

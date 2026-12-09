@@ -76,7 +76,7 @@ extension ItemTypeStyle on ItemType {
 }
 
 extension PartOfSpeechLabel on PartOfSpeech {
-  String get label => name; // noun, verb, adjective, adverb
+  String get label => name; // noun, verb, adjective, adverb, conjunction
 }
 
 extension PhraseKindLabel on PhraseKind {

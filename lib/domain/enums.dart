@@ -2,7 +2,7 @@
 enum ItemType { word, phrase, rule, sentence }
 
 /// Szófaj – csak szavaknál.
-enum PartOfSpeech { noun, verb, adjective, adverb }
+enum PartOfSpeech { noun, verb, adjective, adverb, conjunction }
 
 /// Kifejezés fajtája – csak kifejezéseknél.
 enum PhraseKind { idiom, phrasalVerb, collocation }
@@ -40,13 +40,28 @@ enum LinkRole {
 enum ReviewTask { wordCard, buildSentence, freeTranslation }
 
 /// Miért kapott XP-t a felhasználó.
-enum XpReason { addItem, addExample, review, quest, badge }
+enum XpReason { addItem, addExample, review, quest, badge, perfectSession }
 
 /// Napi küldetések.
 enum Quest { addItems, reviewItems, ownExample }
 
 /// Fordítási feladatoknál a válaszadás módja.
 enum AnswerMode { wordBank, keyboard, mix }
+
+/// Ismétlésnél a kérdezés iránya: angolból magyarra, magyarból angolra,
+/// vagy vegyesen.
+enum ReviewDirection {
+  mix('Both ways'),
+  toHungarian('EN → HU'),
+  toEnglish('HU → EN');
+
+  const ReviewDirection(this.label);
+
+  final String label;
+
+  /// A következő irány – a Review fül gombja ezt lépteti körbe.
+  ReviewDirection get next => values[(index + 1) % values.length];
+}
 
 enum Accent { british, american }
 

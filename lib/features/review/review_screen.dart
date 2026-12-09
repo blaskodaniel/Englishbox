@@ -1,8 +1,10 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
+import '../../data/db.dart' show AppSettingsCompanion;
 import '../../data/providers.dart';
 import '../../data/repositories/review_repository.dart';
 import '../../domain/days.dart';
@@ -47,14 +49,23 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final sessionLength = ref.watch(settingsProvider).value?.sessionLength ?? 10;
     final cardTypes = ref.watch(cardTypesProvider);
     final cardsSubtitle = [
-      [
-        if (cardTypes.contains(ItemType.word)) 'words',
-        if (cardTypes.contains(ItemType.phrase)) 'phrases',
-        if (cardTypes.contains(ItemType.rule)) 'grammar',
-        if (cardTypes.contains(ItemType.sentence)) 'sentences',
-      ].join(', ').replaceFirst(RegExp(r', (?=[^,]*$)'), ' & '),
-      'EN ↔ HU',
-    ].join(' · ');
+      if (cardTypes.contains(ItemType.word)) 'words',
+      if (cardTypes.contains(ItemType.phrase)) 'phrases',
+      if (cardTypes.contains(ItemType.rule)) 'grammar',
+      if (cardTypes.contains(ItemType.sentence)) 'sentences',
+    ].join(', ').replaceFirst(RegExp(r', (?=[^,]*$)'), ' & ');
+    final settings = ref.watch(settingsProvider).value;
+    final cardsDirection = settings?.cardsDirection ?? ReviewDirection.mix;
+    final buildDirection = settings?.buildDirection ?? ReviewDirection.mix;
+    final settingsRepository = ref.read(settingsRepositoryProvider);
+
+    // Ha a kiválasztott gyűjteményt közben törölték, a szűrő is megszűnik.
+    final collections = ref.watch(collectionsProvider).value;
+    if (focus.collectionId != null &&
+        collections != null &&
+        !collections.any((c) => c.collection.id == focus.collectionId)) {
+      Future.microtask(() => ref.read(reviewFocusProvider.notifier).setCollection(null, null));
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -103,21 +114,31 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                   _TaskTile(
                     icon: Icons.style_outlined,
                     title: 'Word cards',
-                    // Pl. „Words & phrases · EN ↔ HU” – a beállítás szerint.
-                    subtitle: cardsSubtitle[0].toUpperCase() + cardsSubtitle.substring(1),
+                    // Pl. „Words & phrases” – a beállítás szerint.
+                    subtitle: cardsSubtitle.isEmpty
+                        ? 'Cards'
+                        : cardsSubtitle[0].toUpperCase() + cardsSubtitle.substring(1),
                     color: AppColors.word,
                     background: AppColors.wordBg,
                     count: due?.cardEntries.length ?? 0,
                     onTap: () => _start(ReviewMode.cards),
+                    direction: cardsDirection,
+                    onDirection: () => settingsRepository.update(
+                      AppSettingsCompanion(cardsDirection: Value(cardsDirection.next)),
+                    ),
                   ),
                   _TaskTile(
                     icon: Icons.view_module_outlined,
                     title: 'Build the sentence',
-                    subtitle: 'Word bank · HU → EN · EN → HU',
+                    subtitle: 'Word bank',
                     color: AppColors.sentence,
                     background: AppColors.sentenceBg,
                     count: due?.sentenceEntries.length ?? 0,
                     onTap: () => _start(ReviewMode.build),
+                    direction: buildDirection,
+                    onDirection: () => settingsRepository.update(
+                      AppSettingsCompanion(buildDirection: Value(buildDirection.next)),
+                    ),
                   ),
                   _TaskTile(
                     icon: Icons.keyboard_outlined,
@@ -133,21 +154,24 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               Row(
                 spacing: 8,
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'Focus',
-                      style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                  const Text('Focus', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                  // Egy gomb: összefoglalja a szűrőt, és megnyitja az ablakot.
+                  // A maradék helyet kitölti, a gomb pedig a jobb szélre kerül.
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _FocusButton(
+                        label: focus.isEmpty
+                            ? 'All items'
+                            : [
+                                if (focus.level != null) focus.level!.label,
+                                if (focus.tagName != null) '#${focus.tagName}',
+                                if (focus.collectionName != null) focus.collectionName!,
+                              ].join(' · '),
+                        active: !focus.isEmpty,
+                        onTap: () => showReviewFocusSheet(context),
+                      ),
                     ),
-                  ),
-                  _FocusButton(
-                    label: focus.level?.label ?? 'All levels',
-                    active: focus.level != null,
-                    onTap: () => showReviewFocusSheet(context),
-                  ),
-                  _FocusButton(
-                    label: focus.tagName == null ? 'All tags' : '#${focus.tagName}',
-                    active: focus.tagId != null,
-                    onTap: () => showReviewFocusSheet(context),
                   ),
                 ],
               ),
@@ -304,6 +328,8 @@ class _TaskTile extends StatelessWidget {
     required this.background,
     required this.count,
     required this.onTap,
+    this.direction,
+    this.onDirection,
   });
 
   final IconData icon;
@@ -313,6 +339,10 @@ class _TaskTile extends StatelessWidget {
   final Color background;
   final int count;
   final VoidCallback onTap;
+
+  /// Ha meg van adva: a kérdezés iránya, koppintásra a következőre vált.
+  final ReviewDirection? direction;
+  final VoidCallback? onDirection;
 
   @override
   Widget build(BuildContext context) {
@@ -358,9 +388,53 @@ class _TaskTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (direction != null)
+                  _DirectionPill(direction: direction!, color: color, onTap: onDirection),
                 Text(
                   '$count',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// „EN → HU” / „HU → EN” / „Both ways” – koppintásra a következő irány.
+/// Akkor is váltható, ha épp nincs esedékes elem (a csempe többi része halvány).
+class _DirectionPill extends StatelessWidget {
+  const _DirectionPill({required this.direction, required this.color, required this.onTap});
+
+  final ReviewDirection direction;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Tap to change direction',
+      child: Material(
+        color: AppColors.surfaceAlt,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: color.withValues(alpha: 0.6), width: 1.5),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                Icon(Icons.swap_horiz_rounded, size: 14, color: color),
+                Text(
+                  direction.label,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
                 ),
               ],
             ),
@@ -394,7 +468,10 @@ class _FocusButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
-        children: [Text(label), const Icon(Icons.expand_more_rounded, size: 16)],
+        children: [
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          const Icon(Icons.tune_rounded, size: 16),
+        ],
       ),
     );
   }

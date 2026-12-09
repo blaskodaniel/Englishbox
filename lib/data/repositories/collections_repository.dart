@@ -68,6 +68,12 @@ class CollectionsRepository {
     return query.watch().map((rows) => {for (final row in rows) row.collectionId});
   }
 
+  /// Ugyanez egyszeri lekérdezésként – a szerkesztő űrlap betöltéséhez.
+  Future<Set<int>> collectionIdsOf(int itemId) async {
+    final query = _db.select(_db.collectionItems)..where((c) => c.itemId.equals(itemId));
+    return {for (final row in await query.get()) row.collectionId};
+  }
+
   // ------------------------------------------------------------------ írás
 
   /// Új gyűjtemény; visszaadja az azonosítóját.

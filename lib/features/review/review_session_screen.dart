@@ -8,6 +8,7 @@ import '../../domain/enums.dart';
 import '../../domain/srs.dart';
 import '../../services/speech_service.dart';
 import '../../widgets/chunky_button.dart';
+import '../celebration/level_up_notifier.dart';
 import 'review_providers.dart';
 import 'review_session.dart';
 import 'widgets/build_sentence_task.dart';
@@ -34,10 +35,44 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   ReviewSession? _session;
   Object? _error;
 
+  /// Eltesszük, mert a `dispose`-ban már nem használhatjuk a `ref`-et.
+  late final LevelUpNotifier _levelUp = ref.read(levelUpProvider.notifier);
+
   @override
   void initState() {
     super.initState();
+    // Kör közben a szintlépés-ünneplés vár – a „Session complete”-nél jön.
+    // (Build közben nem módosíthatunk providert, ezért a microtask.)
+    Future.microtask(_levelUp.pause);
     _load();
+  }
+
+  /// Képernyőnként csak egyszer oldjuk fel (kör vége vagy bezárás).
+  bool _resumed = false;
+
+  void _resumeCelebrations() {
+    if (_resumed) return;
+    _resumed = true;
+    _levelUp.resume();
+  }
+
+  @override
+  void dispose() {
+    Future.microtask(_resumeCelebrations);
+    super.dispose();
+  }
+
+  /// A kör végén: hibátlan körért bónusz XP, aztán jöhet az ünneplés.
+  Future<void> _finish(ReviewSession session) async {
+    final bonus = session.claimPerfectBonus();
+    if (bonus > 0) {
+      try {
+        await ref.read(xpRepositoryProvider).award(bonus, XpReason.perfectSession);
+      } catch (_) {
+        // A bónusz elmaradása nem ok arra, hogy a kör vége elakadjon.
+      }
+    }
+    _resumeCelebrations();
   }
 
   Future<void> _load() async {
@@ -58,6 +93,8 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         examples: examples,
         englishPool: pool.english,
         hungarianPool: pool.hungarian,
+        cardsDirection: settings.cardsDirection,
+        buildDirection: settings.buildDirection,
       );
       if (mounted) setState(() => _session = ReviewSession(cards));
     } catch (e) {
@@ -66,10 +103,10 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   }
 
   /// Értékelés: a kör állapota frissül, a válasz a háttérben mentődik.
-  AnswerOutcome _grade(ReviewGrade grade) {
+  AnswerOutcome _grade(ReviewGrade grade, {bool firstTry = true}) {
     final session = _session!;
     final card = session.current!;
-    final outcome = session.answer(grade, DateTime.now());
+    final outcome = session.answer(grade, DateTime.now(), firstTry: firstTry);
     ref
         .read(reviewRepositoryProvider)
         .recordAnswer(
@@ -91,7 +128,9 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
 
   void _next() {
     ref.read(speechServiceProvider).stop();
-    setState(() => _session!.advance());
+    final session = _session!;
+    setState(session.advance);
+    if (session.isDone) _finish(session);
   }
 
   void _gradeAndNext(ReviewGrade grade) {
@@ -127,6 +166,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
                 progress: session.progress,
                 // Játék mód nélkül nem mutatunk XP-t.
                 xp: ref.watch(gameModeProvider) ? session.xp : null,
+                combo: session.combo,
                 onClose: _close,
               ),
               Expanded(child: _task(session)),
@@ -153,6 +193,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         key: key,
         card: card,
         onGrade: _grade,
+        onMistake: () => setState(session.registerMistake),
         onNext: _next,
         showXp: ref.watch(gameModeProvider),
         onUseKeyboard: () => setState(() => session.switchTask(ReviewTask.freeTranslation)),

@@ -18,7 +18,7 @@ Future<void> showReviewFocusSheet(BuildContext context) {
   );
 }
 
-/// Csak egy szint és/vagy egy címke elemeit ismételjük.
+/// Csak egy szint, egy címke és/vagy egy gyűjtemény elemeit ismételjük.
 class _FocusSheet extends ConsumerWidget {
   const _FocusSheet();
 
@@ -27,6 +27,7 @@ class _FocusSheet extends ConsumerWidget {
     final focus = ref.watch(reviewFocusProvider);
     final notifier = ref.read(reviewFocusProvider.notifier);
     final tags = ref.watch(tagsWithCountsProvider).value ?? const [];
+    final collections = ref.watch(collectionsProvider).value ?? const [];
 
     Widget section(String title, List<Widget> chips) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,6 +74,21 @@ class _FocusSheet extends ConsumerWidget {
                           onTap: () => focus.tagId == t.tag.id
                               ? notifier.setTag(null, null)
                               : notifier.setTag(t.tag.id, t.tag.name),
+                        ),
+                    ],
+            ),
+            section(
+              'Collection',
+              collections.isEmpty
+                  ? [const Text('No collections yet', style: TextStyle(color: AppColors.textMuted))]
+                  : [
+                      for (final c in collections)
+                        SelectChip(
+                          label: c.collection.name,
+                          selected: focus.collectionId == c.collection.id,
+                          onTap: () => focus.collectionId == c.collection.id
+                              ? notifier.setCollection(null, null)
+                              : notifier.setCollection(c.collection.id, c.collection.name),
                         ),
                     ],
             ),

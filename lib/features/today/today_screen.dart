@@ -91,7 +91,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             spacing: 18,
             children: [
               const TodayHeader(),
-              if (gameMode) LevelCard(level: level),
+              if (gameMode) LevelCard(level: level, onTap: () => context.push('/levels')),
               if (gameMode)
                 _Section(
                   title: 'Daily quests',

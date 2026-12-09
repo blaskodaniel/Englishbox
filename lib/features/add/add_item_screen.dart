@@ -18,6 +18,7 @@ import '../../widgets/screen_header.dart';
 import '../../widgets/select_chip.dart';
 import '../../widgets/text_input_dialog.dart';
 import 'example_draft.dart';
+import 'widgets/collections_field.dart';
 import 'widgets/examples_editor.dart';
 import 'widgets/formula_editor.dart';
 import 'widgets/ipa_field.dart';
@@ -72,6 +73,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
   List<Item> _similar = [];
   List<String> _tags = [];
   String? _source;
+  Set<int> _collectionIds = {};
   bool _saving = false;
 
   /// Szerkesztéskor `false`, amíg az elem be nem töltődött.
@@ -107,6 +109,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
   /// az űrlapot, ha közben valami más módosítja az adatbázist.
   Future<void> _load(int id) async {
     final detail = await ref.read(itemsRepositoryProvider).getItemDetail(id);
+    final collectionIds = await ref.read(collectionsRepositoryProvider).collectionIdsOf(id);
     if (!mounted) return;
     if (detail == null) {
       setState(() => _missing = true);
@@ -130,6 +133,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
       _showTrapNote = item.trapNote != null;
       _tags = [for (final tag in detail.tags) tag.name];
       _source = item.source;
+      _collectionIds = collectionIds;
       _similar = [...detail.similar];
       _examples = [
         for (final sentence in detail.examples)
@@ -163,6 +167,9 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
 
   bool get _hasExamples => _type != ItemType.sentence;
   bool get _hasSimilar => _type == ItemType.word || _type == ItemType.phrase;
+
+  /// Gyűjteménybe tenni szót, kifejezést és mondatot lehet az űrlapon.
+  bool get _hasCollections => _type != ItemType.rule;
   bool get _canSave => _loaded && _english.text.trim().isNotEmpty && !_saving;
 
   /// A félig beírt (még nem hozzáadott) példát is beleszámoljuk.
@@ -219,6 +226,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
             if (!e.isCorrect) NewMistake(e.english, explanation: e.second),
       ],
       similarIds: _hasSimilar ? [for (final item in _similar) item.id] : const [],
+      collectionIds: _hasCollections ? _collectionIds : null,
     );
   }
 
@@ -344,6 +352,13 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
               selfId: widget.editItemId,
             ),
           LevelPicker(value: _level, onChanged: (level) => setState(() => _level = level)),
+          if (_hasCollections)
+            CollectionsField(
+              selected: _collectionIds,
+              onChanged: (ids) => setState(() => _collectionIds = ids),
+              color: _type.color,
+              background: _type.background,
+            ),
           TagsSourceRow(
             tags: _tags,
             onTagsChanged: (tags) => setState(() => _tags = tags),

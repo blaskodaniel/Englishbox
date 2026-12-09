@@ -218,6 +218,7 @@ class ItemsRepository {
           );
       await _startReview(id);
       await _attachTags(id, draft.tags);
+      await _replaceCollections(id, draft.collectionIds);
 
       if (draft.type != ItemType.sentence) {
         for (final (index, example) in draft.examples.indexed) {
@@ -292,6 +293,7 @@ class ItemsRepository {
       // Címkék: mindet levesszük, majd az űrlapon lévőket újra felrakjuk.
       await (_db.delete(_db.itemTags)..where((t) => t.itemId.equals(id))).go();
       await _attachTags(id, draft.tags);
+      await _replaceCollections(id, draft.collectionIds);
 
       var created = 0;
       if (current.type != ItemType.sentence) {
@@ -490,6 +492,20 @@ class ItemsRepository {
     await _db
         .into(_db.reviewStates)
         .insert(ReviewStatesCompanion.insert(itemId: Value(itemId), dueAt: DateTime.now()));
+  }
+
+  /// A gyűjteménytagság lecserélése a megadottakra (`null` → változatlan).
+  Future<void> _replaceCollections(int itemId, Set<int>? collectionIds) async {
+    if (collectionIds == null) return;
+    await (_db.delete(_db.collectionItems)..where((c) => c.itemId.equals(itemId))).go();
+    for (final collectionId in collectionIds) {
+      await _db
+          .into(_db.collectionItems)
+          .insert(
+            CollectionItemsCompanion.insert(collectionId: collectionId, itemId: itemId),
+            mode: InsertMode.insertOrIgnore,
+          );
+    }
   }
 
   Future<void> _attachTags(int itemId, List<String> names) async {

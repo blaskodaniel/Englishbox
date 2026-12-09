@@ -32,7 +32,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'englishbox'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -50,6 +50,11 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(items, items.needsCheck);
         await m.addColumn(items, items.checkNote);
         await m.addColumn(appSettings, appSettings.cardTypes);
+      }
+      if (from < 4) {
+        // Irányválasztás a „Word cards” és a „Build the sentence” körhöz.
+        await m.addColumn(appSettings, appSettings.cardsDirection);
+        await m.addColumn(appSettings, appSettings.buildDirection);
       }
     },
     beforeOpen: (details) async {

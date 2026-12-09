@@ -1,17 +1,27 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
+import '../../../domain/xp.dart';
 import '../../today/widgets/level_card.dart';
 
-/// A kör fejléce: bezárás, haladás, a körben szerzett XP.
+/// A kör fejléce: bezárás, haladás, combo, a körben szerzett XP.
 class SessionHeader extends StatelessWidget {
-  const SessionHeader({super.key, required this.progress, required this.xp, required this.onClose});
+  const SessionHeader({
+    super.key,
+    required this.progress,
+    required this.xp,
+    required this.onClose,
+    this.combo = 0,
+  });
 
   final double progress;
 
   /// `null` → nem látszik (játék mód kikapcsolva).
   final int? xp;
   final VoidCallback onClose;
+
+  /// Egymás utáni jó válaszok – 2-től látszik (csak játék módban).
+  final int combo;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +47,17 @@ class SessionHeader extends StatelessWidget {
           ),
           Expanded(child: ProgressBar(value: progress, height: 14)),
           if (xp != null)
+            // Megjelenéskor/növekedéskor „ugrik” egyet (mint egy CSS keyframe).
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              switchInCurve: Curves.elasticOut,
+              transitionBuilder: (child, animation) =>
+                  ScaleTransition(scale: animation, child: child),
+              child: combo >= 2
+                  ? ComboPill(key: ValueKey(combo), combo: combo)
+                  : const SizedBox.shrink(),
+            ),
+          if (xp != null)
             Row(
               spacing: 4,
               children: [
@@ -56,6 +77,54 @@ class SessionHeader extends StatelessWidget {
     );
   }
 }
+
+/// „🔥 4 ×1.5” – a combo és a szorzó. Minél nagyobb, annál „forróbb” a szín.
+class ComboPill extends StatelessWidget {
+  const ComboPill({super.key, required this.combo});
+
+  final int combo;
+
+  @override
+  Widget build(BuildContext context) {
+    final multiplier = XpRules.comboMultiplier(combo);
+    final hot = multiplier >= 2;
+    final color = multiplier > 1 ? AppColors.streak : AppColors.textSoft;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: hot ? AppColors.streakBg : AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: hot ? 1 : 0.5), width: 1.5),
+        boxShadow: hot
+            ? [BoxShadow(color: AppColors.streak.withValues(alpha: 0.35), blurRadius: 10)]
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 3,
+        children: [
+          Icon(Icons.local_fire_department_rounded, size: 16, color: color),
+          Text(
+            '$combo',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: color),
+          ),
+          if (multiplier > 1)
+            Text(
+              ' ×${_format(multiplier)}',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 1.5 → „1.5”, 2.0 → „2”
+String _format(double value) =>
+    value == value.roundToDouble() ? '${value.round()}' : value.toStringAsFixed(1);
+
+/// Szorzó szövegként a visszajelzésekhez, pl. „×1.5”.
+String multiplierLabel(double value) => '×${_format(value)}';
 
 /// A feladat felirata (pl. „WORD CARDS · EN → HU”) és a számláló („2 / 10”).
 class TaskLabel extends StatelessWidget {

@@ -108,13 +108,8 @@ class _LevelHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadii.panel),
-        border: Border.all(color: AppColors.border),
-      ),
+    return TappablePanel(
+      onTap: () => context.push('/levels'),
       child: Row(
         spacing: 16,
         children: [
@@ -160,9 +155,16 @@ class _LevelHero extends StatelessWidget {
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
                 ProgressBar(value: level.progress, height: 10),
-                Text(
-                  '${thousands(level.xpInLevel)} / ${thousands(level.xpForNext)} XP',
-                  style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${thousands(level.xpInLevel)} / ${thousands(level.xpForNext)} XP',
+                        style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                      ),
+                    ),
+                    const AllTitlesHint(),
+                  ],
                 ),
               ],
             ),
