@@ -138,7 +138,10 @@ class _WordCardTaskState extends State<WordCardTask> {
                       GradeOption(
                         grade,
                         text,
-                        Srs.intervalLabel(Srs.nextInterval(card.srs, grade)),
+                        // Gyakorlásnál az ütemezés nem változik – nincs mit kiírni.
+                        card.isPractice
+                            ? null
+                            : Srs.intervalLabel(Srs.nextInterval(card.srs, grade)),
                       ),
                   ],
                   onGrade: widget.onGrade,

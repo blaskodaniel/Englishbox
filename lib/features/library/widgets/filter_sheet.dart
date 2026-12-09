@@ -95,6 +95,13 @@ class _FilterSheet extends ConsumerWidget {
               value: filter.needsCheckOnly,
               onChanged: notifier.setNeedsCheckOnly,
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Tricky only'),
+              subtitle: const Text('Items you keep forgetting'),
+              value: filter.trickyOnly,
+              onChanged: notifier.setTrickyOnly,
+            ),
           ],
         ),
       ),

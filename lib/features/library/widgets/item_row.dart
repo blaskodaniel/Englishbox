@@ -65,6 +65,13 @@ class ItemRow extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (entry.isTricky)
+                  const Center(
+                    child: Tooltip(
+                      message: 'Tricky – you keep forgetting this',
+                      child: Icon(Icons.psychology_alt_rounded, size: 18, color: AppColors.streak),
+                    ),
+                  ),
                 if (item.needsCheck)
                   const Center(
                     child: Tooltip(

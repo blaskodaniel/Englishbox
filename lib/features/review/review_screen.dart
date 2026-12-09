@@ -14,6 +14,7 @@ import '../../widgets/stat_pill.dart';
 import 'review_providers.dart';
 import 'review_session.dart';
 import 'widgets/focus_sheet.dart';
+import 'widgets/xp_rules_sheet.dart';
 
 /// A Review fül: mennyi esedékes, gyors vegyes kör vagy egy feladattípus.
 class ReviewScreen extends ConsumerStatefulWidget {
@@ -44,6 +45,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final due = ref.watch(reviewDueProvider).value;
+    final tricky = ref.watch(trickyProvider).value?.length ?? 0;
     final focus = ref.watch(reviewFocusProvider);
     final streak = ref.watch(streakProvider);
     final sessionLength = ref.watch(settingsProvider).value?.sessionLength ?? 10;
@@ -84,6 +86,13 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                       style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
                     ),
                   ),
+                  // Játék mód nélkül nincs XP – nincs mit elmagyarázni.
+                  if (ref.watch(gameModeProvider))
+                    IconButton(
+                      tooltip: 'How XP works',
+                      onPressed: () => showXpRulesSheet(context),
+                      icon: const Icon(Icons.info_outline_rounded, color: AppColors.textMuted),
+                    ),
                   StatPill(
                     icon: Icons.local_fire_department_rounded,
                     value: '${streak.current}',
@@ -148,6 +157,24 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                     background: AppColors.phraseBg,
                     count: due?.sentenceEntries.length ?? 0,
                     onTap: () => _start(ReviewMode.translate),
+                  ),
+                  _TaskTile(
+                    icon: Icons.hearing_rounded,
+                    title: 'Listen & build',
+                    subtitle: 'Hear a sentence, put it together',
+                    color: AppColors.word,
+                    background: AppColors.wordBg,
+                    count: due?.listenEntries.length ?? 0,
+                    onTap: () => _start(ReviewMode.listen),
+                  ),
+                  _TaskTile(
+                    icon: Icons.psychology_alt_rounded,
+                    title: 'Tricky items',
+                    subtitle: 'The ones you keep forgetting',
+                    color: AppColors.streak,
+                    background: AppColors.streakBg,
+                    count: tricky,
+                    onTap: () => _start(ReviewMode.tricky),
                   ),
                 ],
               ),

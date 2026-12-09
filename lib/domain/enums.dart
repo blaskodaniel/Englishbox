@@ -36,8 +36,9 @@ enum LinkRole {
   similar,
 }
 
-/// Ismétlési feladattípusok.
-enum ReviewTask { wordCard, buildSentence, freeTranslation }
+/// Ismétlési feladattípusok. Az adatbázisban név szerint tároljuk
+/// (`textEnum`), ezért új értéket bárhová fel lehet venni, de átnevezni nem.
+enum ReviewTask { wordCard, buildSentence, freeTranslation, listening, cloze }
 
 /// Miért kapott XP-t a felhasználó.
 enum XpReason { addItem, addExample, review, quest, badge, perfectSession }

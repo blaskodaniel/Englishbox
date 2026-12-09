@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/enums.dart';
+import '../../domain/review_text.dart';
 import '../../domain/srs.dart';
 import '../db.dart';
 
@@ -67,8 +68,20 @@ class DueEntry {
 
   SrsState get srs => srsOf(review);
 
+  /// Esedékes-e most. A „Tricky” körben nem esedékes elem is előjöhet –
+  /// az csak gyakorlás (nem módosítja az ütemezést, nem jár érte XP).
+  bool get isDue => !review.dueAt.isAfter(DateTime.now());
+
   /// Mondat magyar fordítással → mondatépítés / szabad fordítás.
   bool get isTranslatable => item.type == ItemType.sentence && item.hungarian.trim().isNotEmpty;
+
+  /// Hallás utáni mondatépítéshez: angol mondat 2–14 szóval (a szócsempékhez).
+  /// Magyar fordítás nem kell hozzá – csak hallod és összerakod.
+  bool get isListenable {
+    if (item.type != ItemType.sentence) return false;
+    final words = tokenize(item.english).length;
+    return words >= 2 && words <= 14;
+  }
 }
 
 /// Az esedékes elemek (legrégebben esedékes elöl) + mikor jön a következő.
@@ -94,6 +107,9 @@ class DueSummary {
 
   /// Mondatépítéssel / fordítással ismételhető mondatok.
   List<DueEntry> get sentenceEntries => entries.where((e) => e.isTranslatable).toList();
+
+  /// Hallás után összerakható mondatok.
+  List<DueEntry> get listenEntries => entries.where((e) => e.isListenable).toList();
 }
 
 SrsState srsOf(ReviewState r) => SrsState(
@@ -150,6 +166,23 @@ class ReviewRepository {
     );
   }
 
+  /// A „nehéz” elemek (lásd `Srs.isTricky`) élőben, esedékességtől függetlenül;
+  /// a legtöbbször elfelejtett elöl.
+  Stream<List<DueEntry>> watchTricky(ReviewFocus focus) {
+    final query = _joined(focus)
+      ..where(
+        _db.reviewStates.lapses.isBiggerOrEqualValue(Srs.trickyLapses) &
+            _db.reviewStates.intervalDays.isSmallerThanValue(Srs.trickyUntilDays),
+      )
+      ..orderBy([OrderingTerm.desc(_db.reviewStates.lapses), OrderingTerm.asc(_db.items.id)]);
+    return query.watch().map(
+      (rows) => [
+        for (final row in rows)
+          DueEntry(row.readTable(_db.items), row.readTable(_db.reviewStates)),
+      ],
+    );
+  }
+
   JoinedSelectStatement<HasResultSet, dynamic> _joined(ReviewFocus focus) {
     final query = _db.select(_db.items).join([
       innerJoin(_db.reviewStates, _db.reviewStates.itemId.equalsExp(_db.items.id)),
@@ -178,8 +211,9 @@ class ReviewRepository {
     return query;
   }
 
-  /// Elemenként az első példamondat (a szókártya hátoldalára).
-  Future<Map<int, Item>> firstExamples(Iterable<int> parentIds) async {
+  /// Elemenként a példamondatok sorrendben: az első a szókártya hátoldalára
+  /// kerül, a hiányos mondathoz pedig az, amelyikben benne van a szó.
+  Future<Map<int, List<Item>>> examples(Iterable<int> parentIds) async {
     final ids = parentIds.toList();
     if (ids.isEmpty) return const {};
     final query =
@@ -190,9 +224,11 @@ class ReviewRepository {
             _db.itemLinks.parentId.isIn(ids) & _db.itemLinks.role.equalsValue(LinkRole.example),
           )
           ..orderBy([OrderingTerm.asc(_db.itemLinks.position)]);
-    final result = <int, Item>{};
+    final result = <int, List<Item>>{};
     for (final row in await query.get()) {
-      result.putIfAbsent(row.readTable(_db.itemLinks).parentId, () => row.readTable(_db.items));
+      result
+          .putIfAbsent(row.readTable(_db.itemLinks).parentId, () => [])
+          .add(row.readTable(_db.items));
     }
     return result;
   }

@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../domain/drafts.dart';
 import '../../domain/enums.dart';
 import '../../domain/search.dart';
+import '../../domain/srs.dart';
 import '../db.dart';
 import '../models.dart';
 
@@ -25,6 +26,7 @@ class ItemsRepository {
     int? collectionId,
     bool favoritesOnly = false,
     bool needsCheckOnly = false,
+    bool trickyOnly = false,
     String search = '',
   }) {
     final query = _db.select(_db.items).join([
@@ -35,6 +37,14 @@ class ItemsRepository {
     if (level != null) query.where(_db.items.level.equalsValue(level));
     if (favoritesOnly) query.where(_db.items.isFavorite.equals(true));
     if (needsCheckOnly) query.where(_db.items.needsCheck.equals(true));
+    // Ugyanaz a feltétel, mint a `Srs.isTricky`-ben. Ismétlési állapot nélkül
+    // (LEFT JOIN → NULL) az elem nem lehet „nehéz”.
+    if (trickyOnly) {
+      query.where(
+        _db.reviewStates.lapses.isBiggerOrEqualValue(Srs.trickyLapses) &
+            _db.reviewStates.intervalDays.isSmallerThanValue(Srs.trickyUntilDays),
+      );
+    }
     if (tagId != null) {
       final tagged = _db.selectOnly(_db.itemTags)
         ..addColumns([_db.itemTags.itemId])

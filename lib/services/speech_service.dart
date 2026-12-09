@@ -13,16 +13,22 @@ class SpeechService {
   /// Csak az első használatkor jön létre (tesztekben így nem kell a plugin).
   FlutterTts? _tts;
 
-  Future<void> speak(String text) async {
+  /// [slow] → a beállítástól függetlenül lassan (pl. a hallás utáni
+  /// feladat 🐢 gombja).
+  Future<void> speak(String text, {bool slow = false}) async {
     final tts = _tts ??= FlutterTts();
     final settings = await _ref.read(settingsRepositoryProvider).get();
     await tts.stop();
     await tts.setLanguage(settings.accent == Accent.american ? 'en-US' : 'en-GB');
-    await tts.setSpeechRate(switch (settings.speechSpeed) {
-      SpeechSpeed.slow => 0.3,
-      SpeechSpeed.normal => 0.45,
-      SpeechSpeed.fast => 0.6,
-    });
+    await tts.setSpeechRate(
+      slow
+          ? 0.2
+          : switch (settings.speechSpeed) {
+              SpeechSpeed.slow => 0.3,
+              SpeechSpeed.normal => 0.45,
+              SpeechSpeed.fast => 0.6,
+            },
+    );
     await tts.speak(text);
   }
 

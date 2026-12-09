@@ -1,4 +1,5 @@
 import '../domain/mastery.dart';
+import '../domain/srs.dart';
 import 'db.dart';
 
 /// Egy sor a Library listában: az elem, az ismétlési állapota és a címkéi.
@@ -12,6 +13,10 @@ class ItemListEntry {
   final List<String> tags;
 
   Mastery get mastery => masteryOf(review);
+
+  /// Sokszor elfelejtett, még nem stabil elem (lásd `Srs.isTricky`).
+  bool get isTricky =>
+      review != null && Srs.isTricky(lapses: review!.lapses, intervalDays: review!.intervalDays);
 }
 
 /// Minden, ami az elemrészlet-képernyőhöz kell.

@@ -16,6 +16,7 @@ class LibraryFilter {
     this.collectionName,
     this.favoritesOnly = false,
     this.needsCheckOnly = false,
+    this.trickyOnly = false,
     this.search = '',
   });
 
@@ -29,11 +30,19 @@ class LibraryFilter {
 
   /// Csak a „To check” jelölésű elemek.
   final bool needsCheckOnly;
+
+  /// Csak a „nehéz” (sokszor elfelejtett) elemek.
+  final bool trickyOnly;
   final String search;
 
   /// Van-e a típuson és a keresésen kívül aktív szűrő (a szűrőgomb jelzéséhez).
   bool get hasExtraFilters =>
-      level != null || tagId != null || collectionId != null || favoritesOnly || needsCheckOnly;
+      level != null ||
+      tagId != null ||
+      collectionId != null ||
+      favoritesOnly ||
+      needsCheckOnly ||
+      trickyOnly;
 
   bool get isEmpty => type == null && !hasExtraFilters && search.trim().isEmpty;
 }
@@ -50,6 +59,7 @@ class LibraryFilterNotifier extends Notifier<LibraryFilter> {
     (int, String)? Function()? collection,
     bool? favoritesOnly,
     bool? needsCheckOnly,
+    bool? trickyOnly,
     String? search,
   }) {
     final s = state;
@@ -66,6 +76,7 @@ class LibraryFilterNotifier extends Notifier<LibraryFilter> {
       collectionName: newCollection?.$2,
       favoritesOnly: favoritesOnly ?? s.favoritesOnly,
       needsCheckOnly: needsCheckOnly ?? s.needsCheckOnly,
+      trickyOnly: trickyOnly ?? s.trickyOnly,
       search: search ?? s.search,
     );
   }
@@ -83,6 +94,8 @@ class LibraryFilterNotifier extends Notifier<LibraryFilter> {
   void setFavoritesOnly(bool value) => state = _copy(favoritesOnly: value);
 
   void setNeedsCheckOnly(bool value) => state = _copy(needsCheckOnly: value);
+
+  void setTrickyOnly(bool value) => state = _copy(trickyOnly: value);
 
   void setSearch(String search) => state = _copy(search: search);
 
@@ -107,6 +120,7 @@ final libraryItemsProvider = StreamProvider<List<ItemListEntry>>((ref) {
         collectionId: filter.collectionId,
         favoritesOnly: filter.favoritesOnly,
         needsCheckOnly: filter.needsCheckOnly,
+        trickyOnly: filter.trickyOnly,
         search: filter.search,
       );
 });

@@ -50,6 +50,66 @@ List<String> buildTiles(
   return [...tokens, ...extra.take(distractors)]..shuffle(random);
 }
 
+/// Egy kipontozott rész a példamondatban: `before` + [answer] + `after`
+/// (a szóközök már benne vannak, csak egymás után kell írni őket).
+/// „I need to **book** a table.” → before: „I need to ”, answer: „book”,
+/// after: „ a table.”
+class ClozeGap {
+  const ClozeGap({required this.before, required this.answer, required this.after});
+
+  final String before;
+
+  /// Ami a mondatban ténylegesen áll (pl. ragozva: „walked”).
+  final String answer;
+  final String after;
+}
+
+/// A szó/kifejezés helye a mondatban, vagy `null`, ha nincs benne.
+///
+/// Egy kis ragozást is elnéz: a mondatbeli szó kezdődhet a keresett szóval,
+/// és legfeljebb 3 betűvel lehet hosszabb (walk → walked, book → books).
+/// A szétválasztott kifejezést („walk me through”) nem találja meg – akkor
+/// marad a szókártya.
+ClozeGap? findGap(String sentence, String target) {
+  final tokens = tokenize(sentence);
+  final want = normalizedWords(target);
+  if (want.isEmpty || want.length > tokens.length) return null;
+  final norm = tokens.map(normalizeToken).toList();
+
+  bool sameWord(String token, String base, {required bool lenient}) =>
+      token == base ||
+      (lenient && base.length >= 3 && token.startsWith(base) && token.length - base.length <= 3);
+
+  int? find({required bool lenient}) {
+    for (var i = 0; i + want.length <= tokens.length; i++) {
+      var ok = true;
+      for (var j = 0; j < want.length && ok; j++) {
+        ok = sameWord(norm[i + j], want[j], lenient: lenient);
+      }
+      if (ok) return i;
+    }
+    return null;
+  }
+
+  // Előbb pontos egyezés, csak utána a ragozott alak – különben pl. az „art”
+  // egy korábbi „artist”-ot találna meg.
+  final i = find(lenient: false) ?? find(lenient: true);
+  if (i == null) return null;
+
+  // Az írásjelek a széleken (pl. „it?” → „?”) nem a hiány részei.
+  final match = _edges.firstMatch(tokens.sublist(i, i + want.length).join(' '))!;
+  final head = tokens.sublist(0, i).join(' ');
+  final tail = tokens.sublist(i + want.length).join(' ');
+  return ClozeGap(
+    before: '$head${head.isEmpty ? '' : ' '}${match[1]}',
+    answer: match[2]!,
+    after: '${match[3]}${tail.isEmpty ? '' : ' '}$tail',
+  );
+}
+
+/// (vezető írásjelek)(maga a szöveg)(záró írásjelek)
+final _edges = RegExp(r"^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$", unicode: true);
+
 /// Egy szó a diff eredményében.
 class DiffToken {
   const DiffToken(this.text, {required this.matched});

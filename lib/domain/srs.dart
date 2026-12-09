@@ -30,6 +30,8 @@ class SrsState {
   final int lapses;
 
   Mastery get mastery => Mastery.from(repetitions: repetitions, intervalDays: intervalDays);
+
+  bool get isTricky => Srs.isTricky(lapses: lapses, intervalDays: intervalDays);
 }
 
 /// SM-2 jellegű ütemező (mint az Anki egyszerűsített változata).
@@ -42,6 +44,17 @@ class SrsState {
 /// a „holnap” reggeltől már esedékes.
 abstract final class Srs {
   static const minEase = 1.3;
+
+  /// Ennyi felejtéstől „nehéz” (tricky) egy elem.
+  static const trickyLapses = 3;
+
+  /// Eddig az intervallumig marad „nehéz” – ugyanaz, mint a „Mastered” határa
+  /// (lásd `Mastery.from`). Ha egyszer stabilan megtanultad, lekerül a listáról.
+  static const trickyUntilDays = 21;
+
+  /// „Nehéz” elem: sokszor elfelejtetted, és még nem tanultad meg stabilan.
+  static bool isTricky({required int lapses, required int intervalDays}) =>
+      lapses >= trickyLapses && intervalDays < trickyUntilDays;
 
   static SrsState schedule(SrsState s, ReviewGrade grade, DateTime now) {
     switch (grade) {

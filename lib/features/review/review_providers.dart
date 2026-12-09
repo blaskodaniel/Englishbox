@@ -4,8 +4,9 @@ import '../../data/providers.dart';
 import '../../data/repositories/review_repository.dart';
 import '../../domain/enums.dart';
 
-/// Melyik feladattal indul a kör: vegyes, vagy csak egy feladattípus.
-enum ReviewMode { mix, cards, build, translate }
+/// Melyik feladattal indul a kör: vegyes, csak egy feladattípus, vagy a
+/// „nehéz” elemek (vegyes feladatokkal).
+enum ReviewMode { mix, cards, build, translate, listen, tricky }
 
 /// A Review fül „Focus” szűrője (szint, címke, gyűjtemény).
 class ReviewFocusNotifier extends Notifier<ReviewFocus> {
@@ -46,4 +47,10 @@ final effectiveReviewFocusProvider = Provider<ReviewFocus>((ref) {
 final reviewDueProvider = StreamProvider<DueSummary>((ref) {
   final focus = ref.watch(effectiveReviewFocusProvider);
   return ref.watch(reviewRepositoryProvider).watchDue(focus);
+});
+
+/// A „nehéz” elemek a Focus szerint – élőben (esedékességtől függetlenül).
+final trickyProvider = StreamProvider<List<DueEntry>>((ref) {
+  final focus = ref.watch(effectiveReviewFocusProvider);
+  return ref.watch(reviewRepositoryProvider).watchTricky(focus);
 });

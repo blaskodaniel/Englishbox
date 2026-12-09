@@ -228,6 +228,7 @@ class _FilterSummary extends StatelessWidget {
       if (filter.tagName != null) '#${filter.tagName}',
       if (filter.favoritesOnly) '★',
       if (filter.needsCheckOnly) 'To check',
+      if (filter.trickyOnly) 'Tricky',
     ];
     final color = filter.hasExtraFilters ? AppColors.accent : AppColors.textMuted;
 

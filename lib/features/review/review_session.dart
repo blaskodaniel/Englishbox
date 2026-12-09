@@ -19,7 +19,12 @@ class ReviewCard {
     this.tiles = const [],
     this.example,
     this.isRetry = false,
+    this.isPractice = false,
+    this.gap,
   });
+
+  /// Hiányos mondatnál: a kipontozott rész az [example] mondatban.
+  final ClozeGap? gap;
 
   final Item item;
   final ReviewTask task;
@@ -39,6 +44,10 @@ class ReviewCard {
   /// Egy elfelejtett kártya ismétlése a kör végén – ezért már nem jár XP.
   final bool isRetry;
 
+  /// Nem esedékes elem gyakorlása (a „Tricky” körben): nem módosítja az
+  /// ütemezést, nem mentjük, és nem jár érte XP.
+  final bool isPractice;
+
   String get prompt => toEnglish ? item.hungarian : item.english;
   String get answer => toEnglish ? item.english : item.hungarian;
 
@@ -50,6 +59,8 @@ class ReviewCard {
     tiles: tiles,
     example: example,
     isRetry: isRetry ?? this.isRetry,
+    isPractice: isPractice,
+    gap: gap,
   );
 }
 
@@ -84,11 +95,14 @@ class AnswerOutcome {
 
 /// Elemenkénti összesítés a körről (a „Session complete” képernyőhöz).
 class ItemResult {
-  ItemResult(this.item, this.firstMastery, this.firstGrade);
+  ItemResult(this.item, this.firstMastery, this.firstGrade, {this.practice = false});
 
   final Item item;
   final Mastery firstMastery;
   final ReviewGrade firstGrade;
+
+  /// Csak gyakorlás volt (nem esedékes elem) – a hibátlan körbe nem számít.
+  final bool practice;
   late Mastery lastMastery;
   bool forgotten = false;
 
@@ -128,7 +142,8 @@ class ReviewSession {
   /// mint a Duolingóban, csak az elsőre hibátlan válasz számít.
   AnswerOutcome answer(ReviewGrade grade, DateTime now, {bool firstTry = true}) {
     final card = current!;
-    final next = Srs.schedule(card.srs, grade, now);
+    // Gyakorlásnál az ütemezés marad, ahogy volt.
+    final next = card.isPractice ? card.srs : Srs.schedule(card.srs, grade, now);
 
     // Combo: minden elsőre jó (vagy „Hard”) válasz növeli; a „Forgot” és a
     // korábbi hiba után sikerült válasz lenullázza.
@@ -139,14 +154,14 @@ class ReviewSession {
       bestCombo = math.max(bestCombo, combo);
     }
     final multiplier = XpRules.comboMultiplier(combo);
-    final gained = card.isRetry || !firstTry
+    final gained = card.isRetry || card.isPractice || !firstTry
         ? 0
         : (XpRules.forReview(grade) * multiplier).round();
     xp += gained;
 
     final result = _results.putIfAbsent(
       card.item.id,
-      () => ItemResult(card.item, card.srs.mastery, grade),
+      () => ItemResult(card.item, card.srs.mastery, grade, practice: card.isPractice),
     );
     result.lastMastery = next.mastery;
     if (grade == ReviewGrade.forgot) {
@@ -190,8 +205,12 @@ class ReviewSession {
 
   int get forgottenCount => _results.values.where((r) => r.forgotten).length;
 
-  /// Hibátlan kör: elég elem, és egyiket sem felejtetted el.
-  bool get isPerfect => reviewedCount >= XpRules.perfectSessionMinItems && forgottenCount == 0;
+  /// Hibátlan kör: elég (esedékes, nem csak gyakorolt) elem, és egyiket sem
+  /// felejtetted el. A gyakorlás nem számít bele, különben a „Tricky” kört
+  /// újra és újra lefuttatva lehetne bónuszt „farmolni”.
+  bool get isPerfect =>
+      _results.values.where((r) => !r.practice).length >= XpRules.perfectSessionMinItems &&
+      forgottenCount == 0;
 
   /// A bónusz egyszeri jóváírása: visszaadja az összeget (0, ha nem jár,
   /// vagy már megkaptad).
@@ -212,6 +231,10 @@ List<DueEntry> selectEntries(DueSummary due, ReviewMode mode, int limit) {
     ReviewMode.mix => due.entries,
     ReviewMode.cards => due.cardEntries,
     ReviewMode.build || ReviewMode.translate => due.sentenceEntries,
+    ReviewMode.listen => due.listenEntries,
+    // Az esedékesek közül a nehezek. A „Tricky” kör maga nem esedékes nehéz
+    // elemeket is felvesz (lásd `trickyProvider`).
+    ReviewMode.tricky => due.entries.where((e) => e.srs.isTricky),
   };
   return entries.take(limit).toList();
 }
@@ -227,7 +250,7 @@ List<ReviewCard> buildCards(
   List<DueEntry> entries, {
   required ReviewMode mode,
   required AnswerMode answerMode,
-  required Map<int, Item> examples,
+  required Map<int, List<Item>> examples,
   required List<String> englishPool,
   required List<String> hungarianPool,
   ReviewDirection cardsDirection = ReviewDirection.mix,
@@ -255,7 +278,13 @@ List<ReviewCard> buildCards(
       // Alapból magyarról angolra; a „Build” körben a túl rövid/hosszú mondat
       // is ide esik – ott a választott irány érvényes.
       final toEnglish = toEnglishFor(sentenceDirection, 1);
-      return ReviewCard(item: e.item, task: task, srs: e.srs, toEnglish: toEnglish);
+      return ReviewCard(
+        item: e.item,
+        task: task,
+        srs: e.srs,
+        toEnglish: toEnglish,
+        isPractice: !e.isDue,
+      );
     }
     // Mondatépítés: vegyesen többnyire magyarról angolra, néha fordítva.
     final toEnglish = toEnglishFor(sentenceDirection, 0.7);
@@ -266,6 +295,7 @@ List<ReviewCard> buildCards(
       srs: e.srs,
       toEnglish: toEnglish,
       tiles: buildTiles(target, distractorPool: toEnglish ? enWords : huWords, random: rnd),
+      isPractice: !e.isDue,
     );
   }
 
@@ -287,10 +317,49 @@ List<ReviewCard> buildCards(
     };
   }
 
+  /// Hallás után: az angol mondatot hallod, angol csempékből rakod össze.
+  /// A `toEnglish: true` miatt a válasz ([ReviewCard.answer]) az angol mondat.
+  ReviewCard listeningCard(DueEntry e) => ReviewCard(
+    item: e.item,
+    task: ReviewTask.listening,
+    srs: e.srs,
+    toEnglish: true,
+    tiles: buildTiles(e.item.english, distractorPool: enWords, random: rnd),
+    isPractice: !e.isDue,
+  );
+
+  /// Hiányos mondat: csak vegyes körben, szóhoz/kifejezéshez, ha van olyan
+  /// példamondata, amiben megtaláljuk, és van magyar segítség (a szó jelentése
+  /// vagy a mondat fordítása). Ilyenkor fele eséllyel ez lesz a feladat.
+  ReviewCard? clozeCard(DueEntry e) {
+    if (mode != ReviewMode.mix && mode != ReviewMode.tricky) return null;
+    if (e.item.type != ItemType.word && e.item.type != ItemType.phrase) return null;
+    for (final example in examples[e.item.id] ?? const <Item>[]) {
+      final gap = findGap(example.english, e.item.english);
+      final hasHint = e.item.hungarian.trim().isNotEmpty || example.hungarian.trim().isNotEmpty;
+      if (gap == null || !hasHint) continue;
+      if (!rnd.nextBool()) return null;
+      return ReviewCard(
+        item: e.item,
+        task: ReviewTask.cloze,
+        srs: e.srs,
+        toEnglish: true,
+        example: example,
+        gap: gap,
+        isPractice: !e.isDue,
+      );
+    }
+    return null;
+  }
+
   final cards = [
     for (final e in entries)
+      if (mode == ReviewMode.listen)
+        listeningCard(e)
+      else if (clozeCard(e) case final cloze?)
+        cloze
       // A „Word cards” körben a mondat is szókártya (ha a beállítás beengedte).
-      if (e.isTranslatable && mode != ReviewMode.cards)
+      else if (e.isTranslatable && mode != ReviewMode.cards)
         sentenceCard(e, sentenceTask(e))
       else
         ReviewCard(
@@ -304,7 +373,8 @@ List<ReviewCard> buildCards(
               e.item.hungarian.trim().isNotEmpty &&
               e.item.type != ItemType.rule &&
               toEnglishFor(wordCardDirection, 0.3),
-          example: examples[e.item.id],
+          example: examples[e.item.id]?.first,
+          isPractice: !e.isDue,
         ),
   ];
   return cards..shuffle(rnd);

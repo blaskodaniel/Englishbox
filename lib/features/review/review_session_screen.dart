@@ -12,6 +12,7 @@ import '../celebration/level_up_notifier.dart';
 import 'review_providers.dart';
 import 'review_session.dart';
 import 'widgets/build_sentence_task.dart';
+import 'widgets/cloze_task.dart';
 import 'widgets/session_done.dart';
 import 'widgets/session_parts.dart';
 import 'widgets/translate_task.dart';
@@ -79,10 +80,13 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     try {
       final repo = ref.read(reviewRepositoryProvider);
       final settings = await ref.read(settingsRepositoryProvider).get();
-      final due = await repo.loadDue(ref.read(effectiveReviewFocusProvider));
-      final entries = selectEntries(due, widget.mode, settings.sessionLength);
+      final focus = ref.read(effectiveReviewFocusProvider);
+      // A „Tricky” kör a nem esedékes nehéz elemeket is felveszi.
+      final entries = widget.mode == ReviewMode.tricky
+          ? (await repo.watchTricky(focus).first).take(settings.sessionLength).toList()
+          : selectEntries(await repo.loadDue(focus), widget.mode, settings.sessionLength);
       // Példamondat csak szavakhoz, kifejezésekhez, szabályokhoz tartozik.
-      final examples = await repo.firstExamples(
+      final examples = await repo.examples(
         entries.where((e) => e.item.type != ItemType.sentence).map((e) => e.item.id),
       );
       final pool = await repo.sentencePool();
@@ -107,6 +111,11 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     final session = _session!;
     final card = session.current!;
     final outcome = session.answer(grade, DateTime.now(), firstTry: firstTry);
+    // Gyakorlást (nem esedékes elem) nem mentünk: se ütemezés, se napló, se XP.
+    if (card.isPractice) {
+      setState(() {});
+      return outcome;
+    }
     ref
         .read(reviewRepositoryProvider)
         .recordAnswer(
@@ -138,7 +147,8 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     _next();
   }
 
-  void _speak(String text) => ref.read(speechServiceProvider).speak(text);
+  void _speak(String text, {bool slow = false}) =>
+      ref.read(speechServiceProvider).speak(text, slow: slow);
 
   void _close() => context.pop();
 
@@ -198,6 +208,24 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         showXp: ref.watch(gameModeProvider),
         onUseKeyboard: () => setState(() => session.switchTask(ReviewTask.freeTranslation)),
       ),
+      ReviewTask.listening => BuildSentenceTask(
+        key: key,
+        card: card,
+        onGrade: _grade,
+        onMistake: () => setState(session.registerMistake),
+        onNext: _next,
+        onSpeak: _speak,
+        showXp: ref.watch(gameModeProvider),
+      ),
+      ReviewTask.cloze => ClozeTask(
+        key: key,
+        card: card,
+        onGrade: _grade,
+        onMistake: () => setState(session.registerMistake),
+        onNext: _next,
+        onSpeak: _speak,
+        showXp: ref.watch(gameModeProvider),
+      ),
       ReviewTask.freeTranslation => TranslateTask(
         key: key,
         card: card,
@@ -213,7 +241,10 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
 
   Widget _done(ReviewSession session) {
     final due = ref.watch(reviewDueProvider).value;
-    final remaining = due == null ? 0 : selectEntries(due, widget.mode, 1 << 30).length;
+    // A „Tricky” körnél nincs „még több” – a gyakorolt elemek nehezek maradnak.
+    final remaining = due == null || widget.mode == ReviewMode.tricky
+        ? 0
+        : selectEntries(due, widget.mode, 1 << 30).length;
     return SessionDone(
       session: session,
       streak: ref.watch(streakProvider).current,

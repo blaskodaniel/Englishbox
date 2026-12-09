@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme.dart';
+import '../../../data/db.dart';
+import '../../../domain/enums.dart';
 import '../../../domain/review_text.dart';
 import '../../../domain/srs.dart';
 import '../../../widgets/chunky_button.dart';
@@ -10,6 +12,9 @@ import 'session_parts.dart';
 /// Mondatépítés szócsempékből. Helyes → „Spot on!”, hibás → „Not quite”
 /// (Try again / Continue). Ha újrapróbálás után sikerül, az „Hard”-nak számít,
 /// de XP nem jár érte (csak az elsőre hibátlan válasz számít).
+///
+/// Hallás utáni változat ([ReviewTask.listening]): a mondatot nem látod, csak
+/// hallod – a szöveg az ellenőrzés után derül ki.
 class BuildSentenceTask extends StatefulWidget {
   const BuildSentenceTask({
     super.key,
@@ -17,9 +22,13 @@ class BuildSentenceTask extends StatefulWidget {
     required this.onGrade,
     required this.onMistake,
     required this.onNext,
-    required this.onUseKeyboard,
+    this.onUseKeyboard,
+    this.onSpeak,
     this.showXp = true,
   });
+
+  /// Felolvasás – a hallás utáni feladathoz kell.
+  final void Function(String text, {bool slow})? onSpeak;
 
   /// Játék mód nélkül a visszajelzésben sincs „+10 XP”.
   final bool showXp;
@@ -33,7 +42,10 @@ class BuildSentenceTask extends StatefulWidget {
   /// Hibás „Check”: a combo azonnal lenullázódik.
   final VoidCallback onMistake;
   final VoidCallback onNext;
-  final VoidCallback onUseKeyboard;
+
+  /// „Use keyboard” → szabad fordítás. `null` → nincs ilyen gomb (hallás
+  /// utáni feladatnál a fordítás felfedné a mondatot).
+  final VoidCallback? onUseKeyboard;
 
   @override
   State<BuildSentenceTask> createState() => _BuildSentenceTaskState();
@@ -49,6 +61,18 @@ class _BuildSentenceTaskState extends State<BuildSentenceTask> {
   AnswerOutcome? _outcome;
 
   List<String> get _tiles => widget.card.tiles;
+
+  bool get _listening => widget.card.task == ReviewTask.listening;
+
+  @override
+  void initState() {
+    super.initState();
+    // Hallás utáni feladatnál rögtön elhangzik a mondat – az első képkocka
+    // után, mint egy `useEffect(() => …, [])`.
+    if (_listening) WidgetsBinding.instance.addPostFrameCallback((_) => _play());
+  }
+
+  void _play({bool slow = false}) => widget.onSpeak?.call(widget.card.item.english, slow: slow);
 
   void _place(int index) {
     if (_phase != _Phase.building || _placed.contains(index)) return;
@@ -102,9 +126,13 @@ class _BuildSentenceTaskState extends State<BuildSentenceTask> {
               spacing: 18,
               children: [
                 TaskLabel(
-                  label: card.toEnglish ? 'Build it in English' : 'Build it in Hungarian',
-                  color: AppColors.sentence,
-                  trailing: _phase == _Phase.building
+                  label: _listening
+                      ? 'Build what you hear'
+                      : card.toEnglish
+                      ? 'Build it in English'
+                      : 'Build it in Hungarian',
+                  color: _listening ? AppColors.word : AppColors.sentence,
+                  trailing: _phase == _Phase.building && widget.onUseKeyboard != null
                       ? TextButton.icon(
                           onPressed: widget.onUseKeyboard,
                           icon: const Icon(Icons.keyboard_outlined, size: 16),
@@ -121,12 +149,20 @@ class _BuildSentenceTaskState extends State<BuildSentenceTask> {
                         )
                       : null,
                 ),
-                PromptBubble(
-                  code: card.toEnglish ? 'HU' : 'EN',
-                  text: card.prompt,
-                  color: AppColors.sentence,
-                  background: AppColors.sentenceBg,
-                ),
+                if (_listening)
+                  _ListenPrompt(
+                    onPlay: () => _play(),
+                    onPlaySlow: () => _play(slow: true),
+                    // Ellenőrzés után már látszhat a mondat (és a jelentése).
+                    revealed: _phase == _Phase.building ? null : card.item,
+                  )
+                else
+                  PromptBubble(
+                    code: card.toEnglish ? 'HU' : 'EN',
+                    text: card.prompt,
+                    color: AppColors.sentence,
+                    background: AppColors.sentenceBg,
+                  ),
                 _AnswerArea(
                   children: [
                     for (final (position, index) in _placed.indexed)
@@ -166,6 +202,104 @@ class _BuildSentenceTaskState extends State<BuildSentenceTask> {
           ),
         },
       ],
+    );
+  }
+}
+
+/// Hallás utáni feladat „kérdése”: nagy lejátszás gomb + lassított (🐢) gomb.
+/// Ellenőrzés után ([revealed]) alatta megjelenik a mondat és a jelentése.
+class _ListenPrompt extends StatelessWidget {
+  const _ListenPrompt({required this.onPlay, required this.onPlaySlow, this.revealed});
+
+  final VoidCallback onPlay;
+  final VoidCallback onPlaySlow;
+  final Item? revealed;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = revealed;
+    return Column(
+      spacing: 14,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 14,
+          children: [
+            _RoundButton(
+              icon: Icons.volume_up_rounded,
+              size: 84,
+              tooltip: 'Play again',
+              onPressed: onPlay,
+            ),
+            _RoundButton(
+              icon: Icons.slow_motion_video_rounded,
+              size: 56,
+              tooltip: 'Play slowly',
+              onPressed: onPlaySlow,
+            ),
+          ],
+        ),
+        if (item != null)
+          Column(
+            spacing: 4,
+            children: [
+              Text(
+                item.english,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.4),
+              ),
+              if (item.hungarian.trim().isNotEmpty)
+                Text(
+                  item.hungarian.trim(),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontStyle: FontStyle.italic,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.size,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final double size;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: GestureDetector(
+          onTap: onPressed,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: AppColors.word,
+              borderRadius: BorderRadius.circular(size * 0.32),
+              boxShadow: const [BoxShadow(color: AppColors.wordSoft, offset: Offset(0, 5))],
+            ),
+            child: Icon(icon, size: size * 0.45, color: AppColors.wordBg),
+          ),
+        ),
+      ),
     );
   }
 }
